@@ -24,6 +24,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildMenu()
         transcriber.onLevel = { [weak self] l in DispatchQueue.main.async { self?.overlay.state.push(l) } }
         hotkey.onEvent = { [weak self] e in self?.on(e) }
+        transcriber.onError = { [weak self] err in
+            self?.showTimer?.cancel()
+            self?.hotkey.reset()
+            self?.overlay.flash("Mic error: \(err.localizedDescription)")
+        }
         hotkey.configure(config.hotkey)
 
         AVCaptureDevice.requestAccess(for: .audio) { _ in }
