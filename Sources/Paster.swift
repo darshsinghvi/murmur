@@ -7,23 +7,27 @@ enum Paster {
     static let marker: Int64 = 0x4D55524D
 
     /// True when the character before the cursor is not whitespace (so we need a leading space).
+    /// Reads only that one character, with a short timeout: some apps (Chrome, Slack, Docs)
+    /// answer Accessibility queries slowly, and reading the whole field can take seconds.
     static func needsLeadingSpace() -> Bool {
         let sys = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(sys, 0.15)
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(sys, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
               let el = focused, CFGetTypeID(el) == AXUIElementGetTypeID() else { return false }
         let element = el as! AXUIElement
-        var value: CFTypeRef?
+        AXUIElementSetMessagingTimeout(element, 0.15)
         var range: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value) == .success,
-              let text = value as? String,
-              AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &range) == .success,
+        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &range) == .success,
               let r = range, CFGetTypeID(r) == AXValueGetTypeID() else { return false }
         var cf = CFRange()
         guard AXValueGetValue(r as! AXValue, .cfRange, &cf), cf.location > 0 else { return false }
-        let ns = text as NSString
-        guard cf.location <= ns.length else { return false }
-        let prev = ns.substring(with: NSRange(location: cf.location - 1, length: 1))
+        var prevRange = CFRange(location: cf.location - 1, length: 1)
+        guard let axRange = AXValueCreate(.cfRange, &prevRange) else { return false }
+        var out: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString,
+                                                         axRange, &out) == .success,
+              let prev = out as? String else { return false }
         return prev.rangeOfCharacter(from: .whitespacesAndNewlines) == nil
     }
 

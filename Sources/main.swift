@@ -11,6 +11,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusLine: NSMenuItem!
     private var ready = false
     private var lastText = ""
+    private var leadingSpace: Task<Bool, Never>?
+    private var releasedAt = Date()
+    private lazy var sounds: [String: NSSound] = ["Tink": NSSound(named: "Tink"), "Pop": NSSound(named: "Pop")]
+        .compactMapValues { $0 }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
@@ -58,6 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch e {
         case .start:
             guard ready else { overlay.flash("Speech model still loading"); hotkey.reset(); return }
+            // Look at the cursor now, in the background, so it costs nothing after release.
+            leadingSpace = Task.detached(priority: .userInitiated) { Paster.needsLeadingSpace() }
             do {
                 try transcriber.start()
                 sound("Tink")
@@ -70,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             transcriber.cancel()
             overlay.hide()
         case .finish:
+            releasedAt = Date()
             sound("Pop")
             overlay.show(.working)
             Task { @MainActor in await finish() }
@@ -82,10 +89,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             overlay.flash("Transcription failed"); return
         }
         guard !text.isEmpty else { overlay.flash("Didn't catch that"); return }
-        if Paster.needsLeadingSpace() { text = " " + text }
+        if await leadingSpace?.value == true { text = " " + text }
         overlay.hide()
         Paster.paste(text)
         lastText = text
+        setStatus(String(format: "Ready. Last: %.2fs from release to text", Date().timeIntervalSince(releasedAt)))
     }
 
     // MARK: Menu
@@ -117,7 +125,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func sound(_ name: String) {
         guard config.playSounds else { return }
-        NSSound(named: name)?.play()
+        guard let s = sounds[name] else { return }
+        s.stop()
+        s.play()
     }
 
     @objc private func pasteLast() { if !lastText.isEmpty { Paster.paste(lastText) } }

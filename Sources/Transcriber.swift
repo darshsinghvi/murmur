@@ -55,7 +55,7 @@ final class Transcriber {
     }
 
     private func makeModule() -> SpeechTranscriber {
-        SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+        SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.fastResults], attributeOptions: [])
     }
 
     var isRunning: Bool { session != nil }
