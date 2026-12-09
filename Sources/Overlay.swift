@@ -2,7 +2,7 @@ import Cocoa
 import SwiftUI
 
 final class OverlayState: ObservableObject {
-    enum Phase { case hidden, listening, handsFree, command, working, message(String) }
+    enum Phase { case hidden, listening, working, message(String) }
     @Published var phase: Phase = .hidden
     @Published var levels: [Float] = Array(repeating: 0, count: 14)
 
@@ -20,11 +20,11 @@ struct OverlayView: View {
             switch state.phase {
             case .working:
                 ProgressView().controlSize(.small).tint(.white)
-                Text("Writing").foregroundStyle(.white.opacity(0.8))
+                Text("Typing").foregroundStyle(.white.opacity(0.8))
             case .message(let m):
                 Text(m).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
             default:
-                Circle().fill(dotColor).frame(width: 7, height: 7)
+                Circle().fill(Color.red).frame(width: 7, height: 7)
                 HStack(spacing: 2.5) {
                     ForEach(state.levels.indices, id: \.self) { i in
                         Capsule().fill(.white.opacity(0.9))
@@ -32,7 +32,6 @@ struct OverlayView: View {
                     }
                 }
                 .animation(.linear(duration: 0.08), value: state.levels)
-                if let label { Text(label).foregroundStyle(.white.opacity(0.7)) }
             }
         }
         .font(.system(size: 12, weight: .medium))
@@ -43,20 +42,9 @@ struct OverlayView: View {
         .fixedSize()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
-
-    private var dotColor: Color {
-        if case .command = state.phase { return .orange }
-        return .red
-    }
-    private var label: String? {
-        switch state.phase {
-        case .handsFree: return "Hands-free"
-        case .command: return "Command"
-        default: return nil
-        }
-    }
 }
 
+/// Small floating pill at the bottom of the screen while recording.
 final class Overlay {
     let state = OverlayState()
     private let panel: NSPanel

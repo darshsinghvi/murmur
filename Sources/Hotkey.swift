@@ -1,32 +1,29 @@
 import Cocoa
 
 /// Global hotkey via a CGEventTap (needs Accessibility permission).
-///  - Hold hotkey: push-to-talk, release to insert.
-///  - Hotkey + Space: hands-free; press hotkey again to finish.
-///  - Hotkey + Control held at press: command mode (edit the selected text).
+///  - Hold hotkey: record, release to type what you said.
 ///  - Esc while recording: cancel.
+///  - Hotkey used with another key (e.g. Cmd+C): ignored, normal shortcut.
 final class HotkeyMonitor {
-    enum Event { case start(command: Bool), lockHandsFree, finish, cancel }
+    enum Event { case start, finish, cancel }
 
     var onEvent: ((Event) -> Void)?
     private var tap: CFMachPort?
-    private var keyCode: Int64 = 63
-    private var flag: CGEventFlags = .maskSecondaryFn
-    private var held = false
+    private var keyCode: Int64 = 54
+    private var flag: CGEventFlags = .maskCommand
     private var active = false
-    private var handsFree = false
     private var pressedAt = Date()
 
     func configure(_ name: String) {
         switch name {
+        case "leftCommand": keyCode = 55; flag = .maskCommand
         case "rightOption": keyCode = 61; flag = .maskAlternate
-        case "rightCommand": keyCode = 54; flag = .maskCommand
-        default: keyCode = 63; flag = .maskSecondaryFn
+        case "fn": keyCode = 63; flag = .maskSecondaryFn
+        default: keyCode = 54; flag = .maskCommand
         }
     }
 
-    /// Recording ended from outside (e.g. error). Reset state.
-    func reset() { active = false; handsFree = false }
+    func reset() { active = false }
 
     @discardableResult
     func start() -> Bool {
@@ -50,47 +47,31 @@ final class HotkeyMonitor {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
+        // Ignore the Cmd+V that Murmur itself posts.
+        if event.getIntegerValueField(.eventSourceUserData) == Paster.marker {
+            return Unmanaged.passUnretained(event)
+        }
         let code = event.getIntegerValueField(.keyboardEventKeycode)
 
         if type == .flagsChanged, code == keyCode {
             let down = event.flags.contains(flag)
-            if down && !held {
-                held = true
+            if down && !active {
+                active = true
                 pressedAt = Date()
-                if active && handsFree {
-                    active = false; handsFree = false
-                    emit(.finish)
-                } else if !active {
-                    active = true
-                    emit(.start(command: event.flags.contains(.maskControl)))
-                }
-            } else if !down && held {
-                held = false
-                if active && !handsFree {
-                    active = false
-                    // A quick tap is almost always accidental.
-                    emit(Date().timeIntervalSince(pressedAt) < 0.25 ? .cancel : .finish)
-                }
+                emit(.start)
+            } else if !down && active {
+                active = false
+                // A quick tap is almost always accidental.
+                emit(Date().timeIntervalSince(pressedAt) < 0.3 ? .cancel : .finish)
             }
             return Unmanaged.passUnretained(event)
         }
 
         if type == .keyDown, active {
-            if code == 53 { // Esc
-                active = false; handsFree = false
-                emit(.cancel)
-                return nil
-            }
-            if held && code == 49 && !handsFree { // Space
-                handsFree = true
-                emit(.lockHandsFree)
-                return nil
-            }
-            if held && !handsFree {
-                // Hotkey used as a modifier for some other shortcut: get out of the way.
-                active = false
-                emit(.cancel)
-            }
+            active = false
+            emit(.cancel)
+            if code == 53 { return nil } // swallow the Esc that cancelled
+            // Any other key: the user is pressing a shortcut, let it through.
         }
         return Unmanaged.passUnretained(event)
     }
