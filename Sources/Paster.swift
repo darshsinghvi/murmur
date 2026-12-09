@@ -1,6 +1,41 @@
 import Cocoa
 import ApplicationServices
 
+/// Runs the leading-space check off the main thread. `result` is nil until it finishes.
+final class SpaceCheck {
+    private let lock = NSLock()
+    private var value: Bool?
+    private var started = Date()
+    private var finished: Date?
+
+    func begin() {
+        started = Date()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let v = Paster.needsLeadingSpace()
+            self.lock.lock(); self.value = v; self.finished = Date(); self.lock.unlock()
+        }
+    }
+    var result: Bool? { lock.lock(); defer { lock.unlock() }; return value }
+    /// How long the check took, or nil if still running.
+    var duration: TimeInterval? { lock.lock(); defer { lock.unlock() }; return finished.map { $0.timeIntervalSince(started) } }
+}
+
+/// Appends one line per dictation to ~/.murmur/timing.log, to find where delay comes from.
+enum Timing {
+    static let url = Config.dir.appendingPathComponent("timing.log")
+    static func log(app: String, spoke: TimeInterval, recognize: TimeInterval, total: TimeInterval,
+                    space: Bool?, spaceCheck: TimeInterval?) {
+        let f = ISO8601DateFormatter()
+        let sc = spaceCheck.map { String(format: "%.0fms", $0 * 1000) } ?? "unfinished"
+        let line = String(format: "%@ app=%@ spoke=%.1fs recognize=%.0fms total=%.0fms space=%@ spaceCheck=%@\n",
+                          f.string(from: Date()), app.replacingOccurrences(of: " ", with: "_"),
+                          spoke, recognize * 1000, total * 1000, space.map { "\($0)" } ?? "skipped", sc)
+        guard let data = line.data(using: .utf8) else { return }
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(data); try? h.close() }
+        else { try? data.write(to: url) }
+    }
+}
+
 /// Types text at the cursor of whatever field is focused.
 enum Paster {
     /// Tag on events Murmur posts, so its own hotkey monitor ignores them.

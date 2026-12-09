@@ -5,6 +5,8 @@ final class OverlayState: ObservableObject {
     enum Phase { case hidden, listening, working, message(String) }
     @Published var phase: Phase = .hidden
     @Published var levels: [Float] = Array(repeating: 0, count: 14)
+    /// Hands-free (double-tapped): show a small lock next to the waveform.
+    @Published var locked = false
 
     func push(_ level: Float) {
         levels.removeFirst()
@@ -32,6 +34,9 @@ struct OverlayView: View {
                     }
                 }
                 .animation(.linear(duration: 0.08), value: state.levels)
+                if state.locked {
+                    Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(.white.opacity(0.7))
+                }
             }
         }
         .font(.system(size: 12, weight: .medium))
@@ -79,6 +84,7 @@ final class Overlay {
 
     func hide() {
         state.phase = .hidden
+        state.locked = false
         state.levels = Array(repeating: 0, count: state.levels.count)
         panel.orderOut(nil)
     }

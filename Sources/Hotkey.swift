@@ -2,17 +2,25 @@ import Cocoa
 
 /// Global hotkey via a CGEventTap (needs Accessibility permission).
 ///  - Hold hotkey: record, release to type what you said.
+///  - Double-tap hotkey: lock recording on. Press it once more to type.
 ///  - Esc while recording: cancel.
-///  - Hotkey used with another key (e.g. Cmd+C): ignored, normal shortcut.
+///  - Hotkey used with another key while held (e.g. Cmd+C): ignored, normal shortcut.
 final class HotkeyMonitor {
-    enum Event { case start, finish, cancel }
+    enum Event { case start, lock, finish, cancel }
 
     var onEvent: ((Event) -> Void)?
     private var tap: CFMachPort?
     private var keyCode: Int64 = 54
     private var flag: CGEventFlags = .maskCommand
-    private var active = false
-    private var pressedAt = Date()
+
+    private enum State { case idle, held(since: Date, secondTap: Bool), locked, stopping }
+    private var state: State = .idle
+    private var lastQuickTap = Date.distantPast
+
+    /// Press shorter than this counts as a tap, not a hold.
+    private let tapMax: TimeInterval = 0.3
+    /// Max gap between the two taps of a double-tap.
+    private let doubleTapGap: TimeInterval = 0.4
 
     func configure(_ name: String) {
         switch name {
@@ -23,7 +31,7 @@ final class HotkeyMonitor {
         }
     }
 
-    func reset() { active = false }
+    func reset() { state = .idle }
 
     @discardableResult
     func start() -> Bool {
@@ -55,23 +63,52 @@ final class HotkeyMonitor {
 
         if type == .flagsChanged, code == keyCode {
             let down = event.flags.contains(flag)
-            if down && !active {
-                active = true
-                pressedAt = Date()
+            let now = Date()
+            switch (state, down) {
+            case (.idle, true):
+                let second = now.timeIntervalSince(lastQuickTap) < doubleTapGap
+                lastQuickTap = .distantPast
+                state = .held(since: now, secondTap: second)
                 emit(.start)
-            } else if !down && active {
-                active = false
-                // A quick tap is almost always accidental.
-                emit(Date().timeIntervalSince(pressedAt) < 0.3 ? .cancel : .finish)
+            case (.held(let since, let second), false):
+                let quick = now.timeIntervalSince(since) < tapMax
+                if second && quick {
+                    state = .locked
+                    emit(.lock)
+                } else if quick {
+                    state = .idle
+                    lastQuickTap = now
+                    emit(.cancel)
+                } else {
+                    state = .idle
+                    emit(.finish)
+                }
+            case (.locked, true):
+                state = .stopping
+                emit(.finish)
+            case (.stopping, false):
+                state = .idle
+            default:
+                break
             }
             return Unmanaged.passUnretained(event)
         }
 
-        if type == .keyDown, active {
-            active = false
-            emit(.cancel)
-            if code == 53 { return nil } // swallow the Esc that cancelled
-            // Any other key: the user is pressing a shortcut, let it through.
+        if type == .keyDown {
+            switch state {
+            case .held:
+                state = .idle
+                lastQuickTap = .distantPast
+                emit(.cancel)
+                if code == 53 { return nil } // swallow the Esc that cancelled
+                // Any other key: the user is pressing a shortcut, let it through.
+            case .locked where code == 53:
+                state = .idle
+                emit(.cancel)
+                return nil
+            default:
+                break
+            }
         }
         return Unmanaged.passUnretained(event)
     }

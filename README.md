@@ -3,7 +3,8 @@
 Hold a key, talk, let go: what you said is typed wherever your cursor is. macOS 26.
 
 - **Hold right ⌘** and speak. Release to type it.
-- **Esc** while holding cancels.
+- **Double-tap right ⌘** to lock recording on, hands-free. Press it once more to type.
+- **Esc** cancels.
 - Pressing another key while holding (e.g. ⌘C) cancels the dictation, so normal shortcuts still work.
 
 Speech recognition runs on-device with Apple's SpeechAnalyzer: free, offline, nothing leaves your Mac.
@@ -29,6 +30,8 @@ The build is ad-hoc signed, so macOS asks for Accessibility again after each reb
 | `locale` | e.g. `en-US`; empty uses the system locale |
 | `dictionary` | names and jargon, used as recognition hints |
 | `playSounds` | start/stop sounds |
+
+Each dictation's timing goes to `~/.murmur/timing.log` (recognition time, cursor-check time, total).
 
 ## How it works
 

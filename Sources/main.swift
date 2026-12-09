@@ -11,8 +11,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusLine: NSMenuItem!
     private var ready = false
     private var lastText = ""
-    private var leadingSpace: Task<Bool, Never>?
+    private var spaceCheck = SpaceCheck()
     private var releasedAt = Date()
+    private var startedAt = Date()
+    private var appName = ""
+    /// Overlay and start sound wait until the key is clearly held, so ⌘C and friends stay silent.
+    private var showTimer: DispatchWorkItem?
     private lazy var sounds: [String: NSSound] = ["Tink": NSSound(named: "Tink"), "Pop": NSSound(named: "Pop")]
         .compactMapValues { $0 }
 
@@ -62,20 +66,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch e {
         case .start:
             guard ready else { overlay.flash("Speech model still loading"); hotkey.reset(); return }
+            startedAt = Date()
+            appName = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
             // Look at the cursor now, in the background, so it costs nothing after release.
-            leadingSpace = Task.detached(priority: .userInitiated) { Paster.needsLeadingSpace() }
+            spaceCheck = SpaceCheck()
+            spaceCheck.begin()
             do {
                 try transcriber.start()
-                sound("Tink")
-                overlay.show(.listening)
             } catch {
                 hotkey.reset()
                 overlay.flash(error.localizedDescription)
+                return
             }
+            let work = DispatchWorkItem { [weak self] in
+                self?.sound("Tink")
+                self?.overlay.show(.listening)
+            }
+            showTimer = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
+        case .lock:
+            showTimer?.cancel()
+            sound("Tink")
+            overlay.state.locked = true
+            overlay.show(.listening)
         case .cancel:
+            showTimer?.cancel()
             transcriber.cancel()
             overlay.hide()
         case .finish:
+            showTimer?.cancel()
             releasedAt = Date()
             sound("Pop")
             overlay.show(.working)
@@ -88,12 +107,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do { text = try await transcriber.finish() } catch {
             overlay.flash("Transcription failed"); return
         }
+        let recognized = Date()
         guard !text.isEmpty else { overlay.flash("Didn't catch that"); return }
-        if await leadingSpace?.value == true { text = " " + text }
+        // Never let a slow app hold up the text: take the answer if it is in, else skip the space.
+        let space = spaceCheck.result
+        if space == true { text = " " + text }
         overlay.hide()
         Paster.paste(text)
         lastText = text
-        setStatus(String(format: "Ready. Last: %.2fs from release to text", Date().timeIntervalSince(releasedAt)))
+        let total = Date().timeIntervalSince(releasedAt)
+        setStatus(String(format: "Ready. Last: %.2fs from release to text", total))
+        Timing.log(app: appName, spoke: releasedAt.timeIntervalSince(startedAt),
+                   recognize: recognized.timeIntervalSince(releasedAt), total: total,
+                   space: space, spaceCheck: spaceCheck.duration)
     }
 
     // MARK: Menu
