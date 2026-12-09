@@ -32,7 +32,10 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-codesign --force --sign - --identifier local.murmur.dictation "$APP"
+# Pin the designated requirement to the bundle id, so macOS privacy permissions
+# (Accessibility, Microphone) survive rebuilds instead of being tied to one build hash.
+codesign --force --sign - --identifier local.murmur.dictation \
+  -r="designated => identifier \"local.murmur.dictation\"" "$APP"
 echo "Built $APP"
 
 if [[ "${1:-}" == "--install" ]]; then
