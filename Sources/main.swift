@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @MainActor private func prepareModel() async {
+        transcriber.avoidBluetoothMic = config.avoidBluetoothMic
         do {
             try await transcriber.prepare(localeID: config.locale, contextualWords: config.dictionary)
             ready = true

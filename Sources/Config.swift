@@ -9,6 +9,9 @@ struct Config: Codable {
     /// Names and jargon you say often: hints for the recognizer.
     var dictionary: [String] = []
     var playSounds: Bool = true
+    /// If the default mic is a Bluetooth headset, record from the Mac's built-in mic instead.
+    /// Using a Bluetooth mic forces the headset into call mode and wrecks playback quality.
+    var avoidBluetoothMic: Bool = true
 
     static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".murmur")
     static let url = dir.appendingPathComponent("config.json")

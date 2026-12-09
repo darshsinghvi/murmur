@@ -28,6 +28,7 @@ The build is ad-hoc signed, so macOS asks for Accessibility again after each reb
 | --- | --- |
 | `hotkey` | `rightCommand` (default), `leftCommand`, `rightOption` or `fn` |
 | `locale` | e.g. `en-US`; empty uses the system locale |
+| `avoidBluetoothMic` | `true` (default): if your default mic is Bluetooth headphones, record from the Mac's built-in mic so the headphones don't drop to call-quality audio |
 | `dictionary` | names and jargon, used as recognition hints |
 | `playSounds` | start/stop sounds |
 

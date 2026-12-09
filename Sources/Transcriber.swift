@@ -21,6 +21,10 @@ final class Transcriber: @unchecked Sendable {
     private var contextualWords: [String] = []
     private(set) var locale = Locale.current
 
+    /// Record from the built-in mic when the default input is a Bluetooth headset,
+    /// so the headset is not dropped into low-quality call mode.
+    var avoidBluetoothMic = true
+
     var onLevel: ((Float) -> Void)?
     /// Called on the main thread if the microphone fails to start.
     var onError: ((Error) -> Void)?
@@ -47,7 +51,14 @@ final class Transcriber: @unchecked Sendable {
         self.contextualWords = contextualWords
         locked { warm = nil }
         // Touch the input node once now: the first access is slow.
-        audioQueue.async { [engine] in _ = engine.inputNode.outputFormat(forBus: 0); engine.prepare() }
+        audioQueue.async { [engine, avoidBluetoothMic] in
+            let input = engine.inputNode
+            if avoidBluetoothMic, let dev = AudioDevices.preferredInput(), let unit = input.audioUnit {
+                AudioDevices.use(dev, on: unit)
+            }
+            _ = input.outputFormat(forBus: 0)
+            engine.prepare()
+        }
         try await warmUp()
     }
 
@@ -98,10 +109,24 @@ final class Transcriber: @unchecked Sendable {
         audioQueue.async { [self] in
             continuation = cont
             let input = engine.inputNode
-            let inFormat = input.outputFormat(forBus: 0)
-            converter = AVAudioConverter(from: inFormat, to: target)
             input.removeTap(onBus: 0)
-            input.installTap(onBus: 0, bufferSize: 2048, format: inFormat) { [weak self] buf, _ in
+            if engine.isRunning { engine.stop() }
+            if avoidBluetoothMic, let dev = AudioDevices.preferredInput(), let unit = input.audioUnit {
+                AudioDevices.use(dev, on: unit)
+            }
+            // Read the live hardware format: a cached one goes stale when the input device
+            // changes (dock, AirPods), and a mismatched tap format makes AVAudioEngine abort.
+            let hw = input.inputFormat(forBus: 0)
+            guard hw.sampleRate > 0, hw.channelCount > 0 else {
+                cont.finish()
+                continuation = nil
+                let err = NSError(domain: "Murmur", code: 3, userInfo: [NSLocalizedDescriptionKey: "No microphone input available"])
+                DispatchQueue.main.async { self.onError?(err) }
+                return
+            }
+            converter = nil
+            // nil format = whatever the bus delivers; the converter is built from each buffer's format.
+            input.installTap(onBus: 0, bufferSize: 2048, format: nil) { [weak self] buf, _ in
                 self?.handle(buf, target: target)
             }
             engine.prepare()
@@ -147,6 +172,9 @@ final class Transcriber: @unchecked Sendable {
             for i in 0..<n { sum += ch[i] * ch[i] }
             let rms = sqrt(sum / Float(max(n, 1)))
             onLevel?(min(1, rms * 12))
+        }
+        if converter == nil || converter?.inputFormat != buf.format {
+            converter = AVAudioConverter(from: buf.format, to: target)
         }
         guard let converter else { return }
         let ratio = target.sampleRate / buf.format.sampleRate
