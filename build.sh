@@ -1,0 +1,44 @@
+#!/bin/bash
+# Builds Murmur.app into ./build. Usage: ./build.sh [--install]
+set -euo pipefail
+cd "$(dirname "$0")"
+
+APP=build/Murmur.app
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+
+swiftc -O -swift-version 5 \
+  -target arm64-apple-macos26.0 \
+  -sdk "$(xcrun --show-sdk-path)" \
+  -o "$APP/Contents/MacOS/Murmur" \
+  Sources/*.swift
+
+cat > "$APP/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>local.murmur.dictation</string>
+  <key>CFBundleName</key><string>Murmur</string>
+  <key>CFBundleExecutable</key><string>Murmur</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Murmur listens while you hold the dictation key.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Murmur turns your speech into text on this Mac.</string>
+</dict>
+</plist>
+PLIST
+
+codesign --force --sign - --identifier local.murmur.dictation "$APP"
+echo "Built $APP"
+
+if [[ "${1:-}" == "--install" ]]; then
+  pkill -x Murmur || true
+  rm -rf /Applications/Murmur.app
+  cp -R "$APP" /Applications/
+  open /Applications/Murmur.app
+  echo "Installed and launched /Applications/Murmur.app"
+fi
