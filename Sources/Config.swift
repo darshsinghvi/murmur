@@ -2,7 +2,9 @@ import Foundation
 
 /// User settings, stored as JSON at ~/.murmur/config.json.
 struct Config: Codable {
-    /// "rightCommand", "leftCommand", "rightOption" or "fn".
+    /// Dictation key. Set it from the menu bar (Dictation key). A preset name
+    /// ("rightCommand", "leftCommand", "rightOption", "leftOption", "rightControl", "rightShift", "fn")
+    /// or "keycode:<n>" for any other key, e.g. "keycode:96" for F5.
     var hotkey: String = "rightCommand"
     /// Locale identifier for speech recognition, e.g. "en-US". Empty = system locale.
     var locale: String = ""

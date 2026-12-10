@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let overlay = Overlay()
     private var statusItem: NSStatusItem!
     private var statusLine: NSMenuItem!
+    private var keyMenu: NSMenuItem!
     private var ready = false
     private var lastText = ""
     private var spaceCheck = SpaceCheck()
@@ -57,14 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private var hotkeyName: String {
-        switch config.hotkey {
-        case "leftCommand": return "left ⌘"
-        case "rightOption": return "right ⌥"
-        case "fn": return "fn"
-        default: return "right ⌘"
-        }
-    }
+    private var hotkeyName: String { HotkeyMonitor.name(for: HotkeyMonitor.code(for: config.hotkey)) }
 
     // MARK: Flow
 
@@ -137,12 +131,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         m.addItem(statusLine)
         m.addItem(.separator())
+        keyMenu = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        keyMenu.submenu = NSMenu()
+        m.addItem(keyMenu)
+        refreshKeyMenu()
         m.addItem(item("Paste last dictation", #selector(pasteLast)))
         m.addItem(item("Open settings file", #selector(openConfig)))
         m.addItem(item("Reload settings", #selector(reloadConfig)))
         m.addItem(.separator())
         m.addItem(item("Quit Murmur", #selector(quit), key: "q"))
         statusItem.menu = m
+    }
+
+    private static let keyPresets: [(String, String)] = [
+        ("rightCommand", "Right ⌘ Command"), ("leftCommand", "Left ⌘ Command"),
+        ("rightOption", "Right ⌥ Option"), ("leftOption", "Left ⌥ Option"),
+        ("rightControl", "Right ⌃ Control"), ("rightShift", "Right ⇧ Shift"), ("fn", "fn / 🌐"),
+    ]
+
+    private func refreshKeyMenu() {
+        let current = HotkeyMonitor.setting(for: HotkeyMonitor.code(for: config.hotkey))
+        keyMenu.title = "Dictation key: \(hotkeyName)"
+        let sub = keyMenu.submenu!
+        sub.removeAllItems()
+        for (setting, title) in Self.keyPresets {
+            let i = item(title, #selector(pickPreset(_:)))
+            i.representedObject = setting
+            i.state = setting == current ? .on : .off
+            sub.addItem(i)
+        }
+        if !Self.keyPresets.contains(where: { $0.0 == current }) {
+            let i = NSMenuItem(title: hotkeyName, action: nil, keyEquivalent: "")
+            i.state = .on
+            sub.addItem(i)
+        }
+        sub.addItem(.separator())
+        sub.addItem(item("Record a key…", #selector(recordKey)))
+    }
+
+    private func setHotkey(_ setting: String) {
+        config.hotkey = setting
+        config.save()
+        hotkey.configure(setting)
+        refreshKeyMenu()
+        if ready { setStatus("Ready: hold \(hotkeyName) and talk") }
+        overlay.flash("Dictation key: \(hotkeyName)")
+    }
+
+    @objc private func pickPreset(_ sender: NSMenuItem) {
+        if let s = sender.representedObject as? String { setHotkey(s) }
+    }
+
+    @objc private func recordKey() {
+        overlay.show(.message("Press the key to use for dictation (Esc to cancel)"))
+        hotkey.recordNextKey { [weak self] code in
+            guard let self else { return }
+            if let code { self.setHotkey(HotkeyMonitor.setting(for: code)) } else { self.overlay.flash("Kept \(self.hotkeyName)") }
+        }
     }
 
     private func item(_ title: String, _ sel: Selector, key: String = "") -> NSMenuItem {
@@ -167,6 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func reloadConfig() {
         config = Config.load()
         hotkey.configure(config.hotkey)
+        refreshKeyMenu()
         ready = false
         setStatus("Reloading…")
         Task { await prepareModel() }

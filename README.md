@@ -3,6 +3,7 @@
 Hold a key, talk, let go: what you said is typed wherever your cursor is. macOS 26.
 
 - **Hold right ⌘** and speak. Release to type it.
+  To use a different key, click the menu bar icon > **Dictation key**: pick one, or **Record a key…** and press any key (F5, fn, right ⌥, …).
 - **Double-tap right ⌘** to lock recording on, hands-free. Press it once more to type.
 - **Esc** cancels.
 - Pressing another key while holding (e.g. ⌘C) cancels the dictation, so normal shortcuts still work.
@@ -41,7 +42,7 @@ The build is ad-hoc signed, so macOS asks for Accessibility again after each reb
 
 | key | meaning |
 | --- | --- |
-| `hotkey` | `rightCommand` (default), `leftCommand`, `rightOption` or `fn` |
+| `hotkey` | set from the menu (Dictation key). Preset name like `rightCommand`, `fn`, or `keycode:<n>` for any key |
 | `locale` | e.g. `en-US`; empty uses the system locale |
 | `avoidBluetoothMic` | `true` (default): if your default mic is Bluetooth headphones, record from the Mac's built-in mic so the headphones don't drop to call-quality audio |
 | `dictionary` | names and jargon, used as recognition hints |
