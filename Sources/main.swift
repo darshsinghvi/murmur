@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let transcriber = Transcriber()
     private let hotkey = HotkeyMonitor()
     private let overlay = Overlay()
+    private let updater = Updater()
     private var statusItem: NSStatusItem!
     private var statusLine: NSMenuItem!
     private var keyMenu: NSMenuItem!
@@ -43,6 +44,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         setStatus("Loading speech model…")
         Task { await prepareModel() }
+
+        updater.enabled = config.autoUpdate
+        updater.isBusy = { [weak self] in
+            guard let self else { return false }
+            if case .hidden = self.overlay.state.phase { return self.transcriber.isRunning }
+            return true
+        }
+        updater.onStatus = { [weak self] msg in self?.overlay.flash(msg) }
+        updater.start()
     }
 
     private func startHotkey() {
@@ -141,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         m.addItem(keyMenu)
         refreshKeyMenu()
         m.addItem(item("Paste last dictation", #selector(pasteLast)))
+        m.addItem(item("Check for updates (v\(updater.currentVersion))", #selector(checkUpdates)))
         m.addItem(item("Open settings file", #selector(openConfig)))
         m.addItem(item("Reload settings", #selector(reloadConfig)))
         m.addItem(.separator())
@@ -212,10 +223,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         s.play()
     }
 
+    @objc private func checkUpdates() { updater.check(manual: true) }
     @objc private func pasteLast() { if !lastText.isEmpty { Paster.paste(lastText) } }
     @objc private func openConfig() { NSWorkspace.shared.open(Config.url) }
     @objc private func reloadConfig() {
         config = Config.load()
+        updater.enabled = config.autoUpdate
         hotkey.configure(config.hotkey)
         refreshKeyMenu()
         ready = false

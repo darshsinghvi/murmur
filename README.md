@@ -26,11 +26,18 @@ Needs macOS 26 (Tahoe) or later. Works on Apple Silicon and Intel Macs.
    (System Settings > Privacy & Security > Accessibility: turn Murmur on).
 5. Wait for the menu bar icon to say **Ready**. The first launch downloads Apple's on-device speech model.
 
+## Updates
+
+Murmur updates itself from this repo's GitHub releases: it checks at launch and every 6 hours,
+and installs a new version when you are not dictating. Menu bar > **Check for updates** checks now.
+Turn it off with `"autoUpdate": false` in the settings file.
+
 ## Build from source
 
 ```bash
 ./build.sh            # builds build/Murmur.app
 ./build.sh --install  # copies to /Applications and launches it
+./release.sh 0.3.1 "What changed"   # publish a release; installed copies update themselves
 ```
 
 On first launch, grant **Microphone** and **Accessibility** (System Settings > Privacy & Security).

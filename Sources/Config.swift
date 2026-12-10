@@ -14,6 +14,8 @@ struct Config: Codable {
     /// If the default mic is a Bluetooth headset, record from the Mac's built-in mic instead.
     /// Using a Bluetooth mic forces the headset into call mode and wrecks playback quality.
     var avoidBluetoothMic: Bool = true
+    /// Install new releases from GitHub automatically (checked at launch and every 6 hours).
+    var autoUpdate: Bool = true
 
     static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".murmur")
     static let url = dir.appendingPathComponent("config.json")

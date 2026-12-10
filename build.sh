@@ -36,6 +36,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+VERSION=$(cat VERSION)
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(git rev-list --count HEAD 2>/dev/null || echo 1)" "$APP/Contents/Info.plist"
 
 # Pin the designated requirement to the bundle id, so macOS privacy permissions
 # (Accessibility, Microphone) survive rebuilds instead of being tied to one build hash.
