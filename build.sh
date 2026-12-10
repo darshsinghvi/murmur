@@ -45,7 +45,7 @@ echo "Built $APP"
 
 if [[ "${1:-}" == "--zip" ]]; then
   rm -f build/Murmur.zip
-  ditto -c -k --keepParent "$APP" build/Murmur.zip
+  ditto -c -k --norsrc --noextattr --noqtn --keepParent "$APP" build/Murmur.zip
   echo "Zipped build/Murmur.zip"
 fi
 
