@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Murmur.app into ./build. Usage: ./build.sh [--install]
+# Builds Murmur.app into ./build. Usage: ./build.sh [--install | --zip]
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -7,11 +7,16 @@ APP=build/Murmur.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-swiftc -O -swift-version 5 \
-  -target arm64-apple-macos26.0 \
-  -sdk "$(xcrun --show-sdk-path)" \
-  -o "$APP/Contents/MacOS/Murmur" \
-  Sources/*.swift
+# Universal binary: Apple Silicon and Intel.
+for arch in arm64 x86_64; do
+  swiftc -O -swift-version 5 \
+    -target $arch-apple-macos26.0 \
+    -sdk "$(xcrun --show-sdk-path)" \
+    -o "build/Murmur-$arch" \
+    Sources/*.swift
+done
+lipo -create build/Murmur-arm64 build/Murmur-x86_64 -output "$APP/Contents/MacOS/Murmur"
+rm build/Murmur-arm64 build/Murmur-x86_64
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -37,6 +42,12 @@ PLIST
 codesign --force --sign - --identifier local.murmur.dictation \
   -r="designated => identifier \"local.murmur.dictation\"" "$APP"
 echo "Built $APP"
+
+if [[ "${1:-}" == "--zip" ]]; then
+  rm -f build/Murmur.zip
+  ditto -c -k --keepParent "$APP" build/Murmur.zip
+  echo "Zipped build/Murmur.zip"
+fi
 
 if [[ "${1:-}" == "--install" ]]; then
   pkill -x Murmur || true

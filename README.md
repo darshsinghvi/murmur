@@ -10,7 +10,22 @@ Hold a key, talk, let go: what you said is typed wherever your cursor is. macOS 
 Speech recognition runs on-device with Apple's SpeechAnalyzer: free, offline, nothing leaves your Mac.
 The text is typed exactly as recognized, with no rewriting.
 
-## Build
+## Install (download)
+
+Needs macOS 26 (Tahoe) or later. Works on Apple Silicon and Intel Macs.
+
+1. Download `Murmur.zip` from the [latest release](https://github.com/darshsinghvi/murmur/releases/latest) and unzip it.
+2. Drag `Murmur.app` into `/Applications`.
+3. The app is not notarized by Apple, so macOS blocks it the first time. Run this once in Terminal:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Murmur.app
+   ```
+   Or: open it once, then go to System Settings > Privacy & Security and click **Open Anyway**.
+4. Open Murmur. Grant **Microphone** and **Accessibility** when asked
+   (System Settings > Privacy & Security > Accessibility: turn Murmur on).
+5. Wait for the menu bar icon to say **Ready**. The first launch downloads Apple's on-device speech model.
+
+## Build from source
 
 ```bash
 ./build.sh            # builds build/Murmur.app
