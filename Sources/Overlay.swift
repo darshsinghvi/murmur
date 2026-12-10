@@ -62,6 +62,8 @@ final class Overlay {
         panel.level = .statusBar
         panel.ignoresMouseEvents = true
         panel.hasShadow = false
+        // Panels hide when their app is inactive by default, and Murmur is never the active app.
+        panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.contentView = NSHostingView(rootView: OverlayView(state: state))
     }
@@ -73,6 +75,13 @@ final class Overlay {
             panel.setFrameOrigin(NSPoint(x: f.midX - 180, y: f.minY + 24))
         }
         panel.orderFrontRegardless()
+    }
+
+    /// Called with each mic level: put the pill back if something hid it mid-recording
+    /// (Space or full-screen switch, app deactivation).
+    func keepVisible() {
+        guard case .listening = state.phase, !panel.isVisible || !panel.isOnActiveSpace else { return }
+        show(.listening)
     }
 
     func flash(_ message: String) {

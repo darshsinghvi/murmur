@@ -23,7 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
-        transcriber.onLevel = { [weak self] l in DispatchQueue.main.async { self?.overlay.state.push(l) } }
+        transcriber.onLevel = { [weak self] l in
+            DispatchQueue.main.async {
+                self?.overlay.state.push(l)
+                self?.overlay.keepVisible()
+            }
+        }
         hotkey.onEvent = { [weak self] e in self?.on(e) }
         transcriber.onError = { [weak self] err in
             self?.showTimer?.cancel()
